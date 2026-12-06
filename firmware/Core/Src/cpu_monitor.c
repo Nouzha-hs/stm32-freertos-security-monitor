@@ -45,8 +45,11 @@ void StartMonitorTask(void *argument) {
     for (;;) {
         vTaskDelayUntil(&xLastWakeTime, xFrequency);
 
+        /* Lecture atomique et réinitialisation du compteur idle (évite toute condition de course) */
+        taskENTER_CRITICAL();
         uint32_t current_idle = g_idle_ticks;
         g_idle_ticks = 0;
+        taskEXIT_CRITICAL();
 
         /* Calcul du pourcentage d'utilisation CPU */
         if (current_idle >= g_idle_ref_ticks) {

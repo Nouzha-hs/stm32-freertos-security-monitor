@@ -8,11 +8,12 @@ Destiné au Membre 3
 
 import os
 import sys
+import json
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
-from sklearn.metrics import classification_report, confusion_matrix
+from sklearn.metrics import classification_report, confusion_matrix, roc_auc_score
 
 BASE_DIR = os.path.dirname(__file__)
 DATASET_PATH = os.path.join(BASE_DIR, "dataset_sample.csv")
@@ -69,14 +70,35 @@ def main():
         import tensorflow as tf
         from tensorflow import keras
     except ImportError:
-        print("\n[ATTENTION] TensorFlow n'est pas encore installé.")
+        print("\n[ATTENTION] TensorFlow n'est pas installé dans cet environnement.")
         print("Pour l'installer : pip install tensorflow")
-        print("\nEntraînement alternatif avec Scikit-Learn (RandomForest / MLPClassifier)...")
+        print("\nEntraînement alternatif avec Scikit-Learn (MLPClassifier 15 -> 16 -> 8 -> 1)...")
         from sklearn.neural_network import MLPClassifier
-        clf = MLPClassifier(hidden_layer_sizes=(16, 8), max_iter=200, random_state=42)
+        clf = MLPClassifier(hidden_layer_sizes=(16, 8), max_iter=300, random_state=42)
         clf.fit(X_train_scaled, y_train)
+        y_pred = clf.predict(X_test_scaled)
+        y_proba = clf.predict_proba(X_test_scaled)[:, 1]
         score = clf.score(X_test_scaled, y_test)
-        print(f"[RÉSULTAT] Précision du modèle Scikit-Learn : {score * 100:.2f}%\n")
+        cm = confusion_matrix(y_test, y_pred)
+        auc = roc_auc_score(y_test, y_proba) if len(np.unique(y_test)) > 1 else None
+
+        print(f"\n[RÉSULTAT] Précision (Accuracy) : {score * 100:.2f}%")
+        if auc is not None:
+            print(f"[RÉSULTAT] ROC-AUC             : {auc:.4f}")
+        print("\nMatrice de confusion :\n", cm)
+        print("\nRapport de classification :\n", classification_report(y_test, y_pred, zero_division=0))
+
+        metrics_path = os.path.join(BASE_DIR, "model_metrics.json")
+        with open(metrics_path, "w", encoding="utf-8") as mf:
+            json.dump({
+                "backend": "scikit-learn-mlp",
+                "train_samples": int(len(X_train)),
+                "test_samples": int(len(X_test)),
+                "accuracy": float(score),
+                "roc_auc": float(auc) if auc is not None else None,
+                "confusion_matrix": cm.tolist(),
+            }, mf, indent=2)
+        print(f"[OK] Métriques enregistrées dans : {metrics_path}\n")
         return
 
     print("\n[4/5] Architecture du réseau de neurones TinyML (Keras) :")

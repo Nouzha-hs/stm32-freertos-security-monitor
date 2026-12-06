@@ -30,6 +30,8 @@ except ImportError:
 from sklearn.neural_network import MLPClassifier
 from sklearn.preprocessing import StandardScaler
 
+from telemetry_parser import parse_telemetry_line
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATASET_PATH = os.path.join(BASE_DIR, "..", "ml_perspective", "dataset_sample.csv")
 
@@ -57,7 +59,7 @@ def train_tinyml_model():
     X_scaled = scaler.fit_transform(X)
 
     # Réseau dense 15 -> 16 -> 8 -> 1
-    model = MLPClassifier(hidden_layer_sizes=(16, 8), max_iter=250, random_state=42)
+    model = MLPClassifier(hidden_layer_sizes=(16, 8), max_iter=500, random_state=42)
     model.fit(X_scaled, y)
 
     score = model.score(X_scaled, y)
@@ -133,15 +135,11 @@ def run_live_evaluator(port="COM3", baudrate=115200, simulate=False):
                 raw_line = f"cpu={cpu_val}% (simulé)"
             else:
                 raw = ser.readline().decode("utf-8", errors="replace").strip()
-                if not raw or "cpu=" not in raw:
+                parsed = parse_telemetry_line(raw)
+                if not parsed or parsed["type"] != "telemetry":
                     continue
                 raw_line = raw
-                for p in raw.split():
-                    if p.startswith("cpu="):
-                        try:
-                            cpu_val = int(p.split("=")[1].replace("%", ""))
-                        except Exception:
-                            cpu_val = 1
+                cpu_val = parsed.get("cpu", 1)
 
             # Évaluation en temps réel par le modèle TinyML du Membre 3
             proba, is_anomaly, vec = predict_system_state(model, scaler, cpu_val)

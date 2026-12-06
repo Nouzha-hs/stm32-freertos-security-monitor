@@ -29,6 +29,7 @@ except ImportError:
     serial = None
 
 from serial_alert_bridge import send_alert_email, log_alert_to_csv, load_config, init_alert_log
+from telemetry_parser import parse_telemetry_line
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_FILE = os.path.join(BASE_DIR, "config.json")
@@ -295,23 +296,17 @@ class SecurityDashboard(tk.Tk):
             time.sleep(1.0)
 
     def parse_and_queue_line(self, line):
-        if "cpu=" in line:
-            cpu, jitter, miss = self.last_cpu, self.last_jitter, self.last_miss
-            try:
-                for p in line.split():
-                    if p.startswith("cpu="):
-                        cpu = int(p.split("=")[1].replace("%", ""))
-                    elif p.startswith("jitter_max="):
-                        jitter = int(p.split("=")[1])
-                    elif p.startswith("miss="):
-                        miss = int(p.split("=")[1])
-                self.data_queue.put({"type": "telemetry", "cpu": cpu, "jitter": jitter, "miss": miss})
-            except Exception:
-                pass
+        parsed = parse_telemetry_line(line)
+        if not parsed:
+            return
 
-        if line.startswith("ALERT"):
-            parts = line.split(",")
-            cpu_val = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 100
+        if parsed["type"] == "telemetry":
+            cpu = parsed.get("cpu", self.last_cpu)
+            jitter = parsed.get("jitter", self.last_jitter)
+            miss = parsed.get("miss", self.last_miss)
+            self.data_queue.put({"type": "telemetry", "cpu": cpu, "jitter": jitter, "miss": miss})
+        elif parsed["type"] == "alert":
+            cpu_val = parsed["cpu"] if parsed["cpu"] is not None else 100
             self.data_queue.put({"type": "alert", "cpu": cpu_val})
 
     def check_queue(self):

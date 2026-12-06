@@ -27,7 +27,10 @@ uint32_t DWT_GetCycles(void) {
 }
 
 uint32_t DWT_CyclesToMicroseconds(uint32_t cycles) {
-    return (cycles / (SystemCoreClock / 1000000));
+    if (SystemCoreClock < 1000000U) {
+        return 0U;
+    }
+    return (uint32_t)(((uint64_t)cycles * 1000000ULL) / SystemCoreClock);
 }
 
 /**

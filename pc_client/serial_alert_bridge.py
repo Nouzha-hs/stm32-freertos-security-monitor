@@ -33,6 +33,8 @@ try:
 except ImportError:
     serial = None
 
+from telemetry_parser import parse_telemetry_line, should_trigger_alert
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_FILE = os.path.join(BASE_DIR, "config.json")
 CONFIG_EXAMPLE = os.path.join(BASE_DIR, "config.json.example")
@@ -251,30 +253,21 @@ def run_serial_listener(config, port, baudrate, cooldown):
 
             now_ts = datetime.now().strftime("%H:%M:%S")
 
-            # Parsing des lignes de télémétrie cpu=...
-            if "cpu=" in line:
-                try:
-                    parts = line.split()
-                    for p in parts:
-                        if p.startswith("cpu="):
-                            last_cpu = int(p.split("=")[1].replace("%", ""))
-                        elif p.startswith("jitter_max="):
-                            last_jitter = int(p.split("=")[1])
-                        elif p.startswith("miss="):
-                            last_miss = int(p.split("=")[1])
-                except Exception:
-                    pass
+            parsed = parse_telemetry_line(line)
+            if parsed and parsed["type"] == "telemetry":
+                last_cpu = parsed.get("cpu", last_cpu)
+                last_jitter = parsed.get("jitter", last_jitter)
+                last_miss = parsed.get("miss", last_miss)
 
                 bar = render_cpu_bar(last_cpu)
                 print(f"[{now_ts}] {bar}  |  {line}")
 
-            elif line.startswith("ALERT"):
-                parts = line.split(",")
-                cpu_val = parts[1] if len(parts) > 1 else str(last_cpu)
+            elif parsed and parsed["type"] == "alert":
+                cpu_val = parsed["cpu"] if parsed["cpu"] is not None else last_cpu
                 print(f"\n⚠️  [{now_ts}] TRAME REÇUE : {line}")
 
                 current_time = time.time()
-                if (current_time - last_alert_time) > cooldown:
+                if should_trigger_alert(last_alert_time, current_time, cooldown):
                     print(f"🚨 [ALERTE SÉCURITÉ] CPU = {cpu_val}% ! Déclenchement de la notification...")
                     status = send_alert_email(config, cpu_val, line)
                     log_alert_to_csv(cpu_val, last_jitter, last_miss, line, status)
